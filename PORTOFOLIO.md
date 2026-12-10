@@ -1,28 +1,32 @@
 # Portofolio Individu Proyek Akhir Sistem Operasi
 
 ## 1. Identitas Mahasiswa
-* **Nama:** Ardaffa Ihsan Sulus
-* **NIM:** 2510512005
-* **Kelas / Kelompok:** Kelas PBI — Kelompok 1
-* **Topik Proyek:** 5A — Sistem Otomasi Backup dan Pemulihan Data Linux
-* **Peran:** Anggota 5 (Sinkronisasi/Concurrency Lock, Logging & Pelaporan, Benchmark CPU/Memori, & Isolasi Docker Read-Only)
-* **Tautan Repository Utama:** https://github.com/DaTRP-06/os-5a-automated-backup
-* **Commit Kontribusi Utama:** `8333e8c`, `daa9cb8`
+- Nama: Tiffana Ryadinka Zylastia
+- NIM: 2510512107
+- Kelas / Kelompok: Kelas PBI — Kelompok 1
+- Topik Proyek: 5A — Sistem Otomasi Backup dan Pemulihan Data Linux
+- Peran: Anggota 4 — Pengembang Alur Pemulihan Data (`scripts/restore.sh`) & Validasi Integritas Checksum (`verify_checksum`)
+- Tautan Repository Utama: https://github.com/DaTRP-06/os-5a-automated-backup
+- Tautan Repository Fork Pribadi: https://github.com/Tiffana-Ryadin/os-5a-automated-backup
+- Commit Kontribusi Utama: 6e5f1f9
 
 ## 2. Ringkasan Kontribusi Teknis
-1. **Concurrency Lock (`flock`):** Mengimplementasikan mekanisme *mutual exclusion* menggunakan `flock -n` pada file lock (`/tmp/backup_5a.lock`) di `scripts/backup.sh` agar dua proses backup tidak berjalan bersamaan dan merusak arsip maupun log.
-2. **Logging & Laporan Otomatis:** Membangun helper pencatatan log (`logs/backup.log`) serta generator ringkasan eksekusi (`output/laporan.txt`) yang memuat waktu eksekusi, direktori sumber/tujuan, nama arsip, dan nilai `sha256sum`.
-3. **Integrasi Alur & Pengujian Beban Kerja:** Menghubungkan `validate.sh`, `backup.sh`, `verify.sh`, dan `restore.sh` menjadi alur terpadu, melakukan uji hak akses lintas user non-root (`backupops` vs `outsider`), serta mengukur penggunaan CPU dan memori pada dua ukuran dataset dummy (`10 MB` dan `150 MB`).
-4. **Isolasi Docker Read-Only:** Menjalankan pengujian container ringan `alpine:3.20` dengan `--mount type=bind,...,readonly` terhadap direktori `output/` untuk memastikan layanan inspeksi laporan tidak dapat memodifikasi berkas host.
+1. **Alur Pemulihan Data (`scripts/restore.sh`):** Mengimplementasikan skrip pemulihan berkas arsip `.tar.gz` ke direktori tujuan (`$TARGET_DIR`), diawali validasi argumen masukan dan pemeriksaan ketersediaan berkas arsip sebelum proses pembongkaran dijalankan.
+2. **Validasi Integritas Checksum (`verify_checksum`):** Mengintegrasikan pengecekan integritas berbasis *hash* SHA-256 terhadap berkas `.sha256` pasangannya sebelum ekstraksi, sehingga arsip yang hilang, rusak, atau tidak cocok langsung ditolak (`ERROR [RESTORE]`) dengan kode keluar `$EXIT_ERR_RESTORE` (`5`).
+3. **Ekstraksi Arsip & Pencatatan Status:** Menyiapkan direktori tujuan (`mkdir -p`) dan menjalankan `tar -xzf` untuk memulihkan isi arsip ke sistem berkas, disertai pencatatan log (`SUCCESS [RESTORE]` atau `ERROR [RESTORE]`) dan kode keluar (`$EXIT_OK` / `$EXIT_ERR_RESTORE`).
+4. **Pengujian Skenario Positif & Negatif:** Menguji alur pemulihan pada kondisi arsip valid maupun kondisi kegagalan (berkas arsip tidak ada, verifikasi *checksum* gagal, dan kegagalan saat ekstraksi `tar`).
 
 ## 3. Bukti Skenario Uji Positif (+) & Negatif (-)
-* **Skenario Positif (+):** Eksekusi backup tunggal menghasilkan arsip `.tar.gz`, checksum `.sha256`, dan `output/laporan.txt` (`exit 0`), serta container `alpine:3.20` berhasil membaca `/data/laporan.txt` (`exit 0`).
-* **Skenario Negatif (-):** Eksekusi backup kedua saat lock `flock` aktif ditolak dengan `exit 6` (`evidence/scenario_tests.txt`), dan percobaan menulis ke `/data/laporan.txt` dari dalam container `alpine:3.20` ditolak dengan `Read-only file system` (`exit 1`) dengan hash `sha256sum` host tetap identik (`evidence/member5_docker_proof.txt`).
+- **Skenario Positif (+):** Menjalankan `./scripts/restore.sh` pada arsip `.tar.gz` yang lolos `verify_checksum` mengekstrak isi arsip ke direktori tujuan, mencatat `SUCCESS [RESTORE]`, dan keluar dengan kode `$EXIT_OK` (`0`).
+- **Skenario Negatif (-):**
+  - **Kegagalan validasi integritas / berkas:** Arsip yang tidak ditemukan atau gagal pada `verify_checksum` dihentikan sebelum ekstraksi, mencatat `ERROR [RESTORE]: Cek integritas gagal... Restore ditolak!`, dan keluar dengan kode `$EXIT_ERR_RESTORE` (`5`).
+  - **Kegagalan saat ekstraksi:** Jika `tar -xzf` gagal mengekstrak arsip ke direktori tujuan, skrip mencatat `ERROR [RESTORE]: Gagal mengekstrak...` dan keluar dengan kode galat (`$EXIT_ERR_RESTORE`).
 
 ## 4. Analisis Konsep Sistem Operasi
-* **Sinkronisasi & Critical Section:** Penggunaan `flock -n` menjamin *mutual exclusion* saat menulis arsip dan laporan tanpa risiko *deadlock* karena proses kedua langsung keluar dengan kode `6`.
-* **Manajemen Proses, CPU, & Memori:** Berdasarkan pengukuran `/usr/bin/time -v` (`evidence/benchmark_cpu_mem.txt`), peningkatan data dari `10 MB` ke `150 MB` menaikkan waktu eksekusi dari `0.42s` ke `4.48s` (didominasi *system time* `3.72s` untuk I/O disk), sedangkan memori puncak (*Maximum RSS*) stabil di `8.76 MB – 8.85 MB` berkat pemrosesan *streaming*.
-* **Proteksi & Isolasi Container:** Pembatasan *bind mount* `readonly` memanfaatkan *mount namespace* dan VFS kernel Linux agar container hanya memiliki izin baca.
+- **Integritas Data Sebelum Pemulihan:** Verifikasi *hash* SHA-256 bertindak sebagai gerbang validasi sebelum data dibongkar ke direktori tujuan agar arsip korup atau termodifikasi tidak merusak hasil pemulihan.
+- **Manajemen Berkas & Proses Ekstraksi:** `restore.sh` bekerja sama dengan utilitas sistem (`test`, `mkdir`, `tar`) untuk memeriksa eksistensi berkas, membuat direktori tujuan, dan mengurai arsip `.tar.gz` ke *filesystem*.
+- **Exit Code & Observabilitas Log:** Pemisahan pesan log untuk tiap cabang kegagalan (`Usage`, berkas tidak ada, *checksum* gagal, dan `tar` gagal) membantu melacak titik kegagalan proses di terminal maupun *log*.
 
 ## 5. Refleksi Pribadi
-Melalui proyek ini saya memahami secara langsung bagaimana *file locking* (`flock`) mencegah *race condition* pada otomasi server serta bagaimana beban I/O disk memengaruhi *system time* dan *context switches*.
+Melalui pengerjaan alur pemulihan dan validasi integritas ini, saya memahami pentingnya memisahkan verifikasi integritas data sebelum proses ekstraksi serta menata penanganan *error* dan kode keluar agar proses pemulihan di Linux lebih terukur dan mudah ditelusuri.
+
